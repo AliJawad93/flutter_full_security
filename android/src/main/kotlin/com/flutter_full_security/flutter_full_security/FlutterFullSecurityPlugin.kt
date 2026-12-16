@@ -5,6 +5,7 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import android.os.Build
+import android.provider.Settings
 import com.scottyab.rootbeer.RootBeer
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -28,6 +29,8 @@ class FlutterFullSecurityPlugin : FlutterPlugin, MethodChannel.MethodCallHandler
             "isEmulatorDevice" -> result.success(isEmulatorDevice())
             "isRootedDevice" -> result.success(isRootedDevice())
             "isVpnActive" -> result.success(isVpnActive())
+            "isDeveloperModeEnabled" -> result.success(isDeveloperModeEnabled())
+            "isUsbDebuggingEnabled" -> result.success(isUsbDebuggingEnabled())
             else -> result.notImplemented()
         }
     }
@@ -74,4 +77,23 @@ class FlutterFullSecurityPlugin : FlutterPlugin, MethodChannel.MethodCallHandler
 
     return networkCapabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ?: false
   }
+
+    // Some OEM ROMs (e.g. Nubia) leave DEVELOPMENT_SETTINGS_ENABLED at 0 even when
+    // developer options are on, so also check the legacy Secure key, and treat
+    // USB/wireless debugging as proof: it can only be turned on from developer options.
+    private fun isDeveloperModeEnabled(): Boolean {
+        val resolver = context.contentResolver
+        val global = Settings.Global.getInt(resolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0
+        val secure = Settings.Secure.getInt(resolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0
+        return global || secure || isUsbDebuggingEnabled()
+    }
+
+    // USB debugging (adb_enabled) or, on Android 11+, wireless debugging (adb_wifi_enabled).
+    private fun isUsbDebuggingEnabled(): Boolean {
+        val resolver = context.contentResolver
+        val usb = Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0
+        val wifi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                Settings.Global.getInt(resolver, "adb_wifi_enabled", 0) != 0
+        return usb || wifi
+    }
 }

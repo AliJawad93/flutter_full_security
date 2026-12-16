@@ -22,6 +22,13 @@ public class FlutterFullSecurityPlugin: NSObject, FlutterPlugin {
             #endif
         case "isVpnActive":
             result(NSNumber(value: isVpnActive()))
+        case "isDeveloperModeEnabled":
+            // iOS has no public API to read the Developer Mode setting (iOS 16+),
+            // so this always reports false.
+            result(NSNumber(value: false))
+        case "isUsbDebuggingEnabled":
+            // Closest iOS equivalent: a debugger (e.g. Xcode over USB/Wi-Fi) is attached.
+            result(NSNumber(value: isDebuggerAttached()))
         default:
             result(FlutterMethodNotImplemented)
         }
@@ -74,5 +81,14 @@ public class FlutterFullSecurityPlugin: NSObject, FlutterPlugin {
             }
         }
         return false
+    }
+
+    private func isDebuggerAttached() -> Bool {
+        var info = kinfo_proc()
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        var size = MemoryLayout<kinfo_proc>.stride
+        let status = sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0)
+        guard status == 0 else { return false }
+        return (info.kp_proc.p_flag & P_TRACED) != 0
     }
 }
