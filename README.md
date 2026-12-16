@@ -6,7 +6,7 @@ A Flutter plugin that checks whether the device running your app is safe to use,
 
 | Check | Getter | Android | iOS |
 |---|---|---|---|
-| Root / jailbreak | `isRootedDevice` | ✅ (RootBeer) | ✅ (DTTJailbreakDetection) |
+| Root / jailbreak | `isRootedDevice` | ✅ (RootBeer 0.1.2) | ✅ (DTTJailbreakDetection + rootless checks) |
 | Emulator / simulator | `isEmulatorDevice` | ✅ | ✅ |
 | Proxy | `isProxyApply`, `proxySetting` | ✅ | ✅ |
 | VPN | `isVpnActive` | ✅ | ✅ |
@@ -88,6 +88,7 @@ final security = FlutterFullSecurity(
 - No extra permissions are required.
 
 ### iOS
+- **Jailbreak:** combines DTTJailbreakDetection with extra checks for modern rootless jailbreaks (Dopamine, palera1n). It looks for `/var/jb`, Sileo/Zebra and ElleKit files, for hooking libraries loaded into the app (Substrate, libhooker, ElleKit, Frida), and tests whether the app can write outside its sandbox. Jailbreak detection is best-effort and can be bypassed by a determined user, so don't rely on it alone. It always returns `false` on the simulator.
 - **Developer mode:** iOS has no public API for reading the Developer Mode setting (iOS 16+), so `isDeveloperModeEnabled` always returns `false`.
 - **USB debugging:** iOS has no such setting. The closest equivalent is to detect an attached debugger (such as Xcode over USB or Wi-Fi), and that is what `isUsbDebuggingEnabled` reports.
 

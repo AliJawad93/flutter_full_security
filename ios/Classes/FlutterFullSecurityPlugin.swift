@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import MachO
 import DTTJailbreakDetection
 public class FlutterFullSecurityPlugin: NSObject, FlutterPlugin {
     public static func register(with registrar: FlutterPluginRegistrar) {
@@ -60,8 +61,85 @@ public class FlutterFullSecurityPlugin: NSObject, FlutterPlugin {
         }
         return nil
     }
-     private func isRootedDevice() -> Bool {
-        return DTTJailbreakDetection.isJailbroken()
+    private func isRootedDevice() -> Bool {
+        #if targetEnvironment(simulator)
+            return false
+        #else
+            return DTTJailbreakDetection.isJailbroken()
+                || hasJailbreakFiles()
+                || hasJailbreakLibrariesLoaded()
+                || canWriteOutsideSandbox()
+        #endif
+    }
+
+    // DTTJailbreakDetection only knows rootful-era paths (Cydia, /bin/bash, ...).
+    // Modern rootless jailbreaks (Dopamine, palera1n) live under /var/jb instead.
+    private static let jailbreakPaths = [
+        // Rootless jailbreaks
+        "/var/jb",
+        "/private/var/jb",
+        "/var/binpack",
+        "/private/preboot/jb",
+        "/var/jb/usr/lib/libellekit.dylib",
+        "/var/jb/Applications/Sileo.app",
+        "/var/jb/Applications/Zebra.app",
+        "/var/jb/usr/bin/su",
+        // Package managers / tweak loaders
+        "/Applications/Cydia.app",
+        "/Applications/Sileo.app",
+        "/Applications/Zebra.app",
+        "/Applications/Installer.app",
+        "/Library/MobileSubstrate/MobileSubstrate.dylib",
+        "/usr/lib/libhooker.dylib",
+        "/usr/lib/libsubstitute.dylib",
+        "/usr/lib/substrate",
+        "/usr/lib/TweakInject",
+        "/usr/lib/ellekit",
+        // Common jailbreak binaries
+        "/bin/bash",
+        "/usr/sbin/sshd",
+        "/usr/bin/ssh",
+        "/etc/apt",
+        "/var/lib/apt",
+        "/var/lib/cydia",
+        "/usr/sbin/frida-server",
+    ]
+
+    private func hasJailbreakFiles() -> Bool {
+        for path in Self.jailbreakPaths {
+            if FileManager.default.fileExists(atPath: path) || access(path, F_OK) == 0 {
+                return true
+            }
+        }
+        return false
+    }
+
+    // Tweak injection and hooking frameworks loaded into this process.
+    private func hasJailbreakLibrariesLoaded() -> Bool {
+        let suspicious = [
+            "mobilesubstrate", "substrate", "substitute", "libhooker",
+            "tweakinject", "ellekit", "frida", "cycript", "sslkillswitch",
+        ]
+        for i in 0..<_dyld_image_count() {
+            guard let cName = _dyld_get_image_name(i) else { continue }
+            let name = String(cString: cName).lowercased()
+            if suspicious.contains(where: { name.contains($0) }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    // A sandboxed app must not be able to write to /private.
+    private func canWriteOutsideSandbox() -> Bool {
+        let path = "/private/" + UUID().uuidString
+        do {
+            try "jb".write(toFile: path, atomically: true, encoding: .utf8)
+            try? FileManager.default.removeItem(atPath: path)
+            return true
+        } catch {
+            return false
+        }
     }
       private func isVpnActive() -> Bool {
         let vpnProtocolsKeysIdentifiers = [
